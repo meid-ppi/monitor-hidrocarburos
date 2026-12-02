@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Monitor Producción Hidrocarburos Argentina | PPI</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- Chart.js & SheetJS (Excel/CSV) -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+  <!-- Header PPI -->
+  <header class="top-header">
+    <div class="header-left">
+      <div class="ppi-logo" aria-label="PPI">
+        <!-- Logo oficial PPI adaptado en blanco con punto celeste sobre fondo azul -->
+        <svg viewBox="0 0 112 44" width="62" height="28" xmlns="http://www.w3.org/2000/svg" role="img">
+          <text x="2" y="34" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="38" font-weight="400" letter-spacing="-1">pp</text>
+          <!-- Cuerpo de la 'i' sin punto para dibujarlo en celeste PPI -->
+          <text x="58" y="34" fill="#FFFFFF" font-family="Georgia, 'Times New Roman', serif" font-size="38" font-weight="400">ı</text>
+          <circle cx="64.5" cy="9.5" r="4.1" fill="#2294F2" />
+        </svg>
+      </div>
+      <div class="header-divider"></div>
+      <h1 class="app-title">Monitor Producción Hidrocarburos Argentina</h1>
+    </div>
+    <div class="header-right">
+      <span id="updatedBadge" class="updated-badge">Actualizando...</span>
+      <div class="export-dropdown">
+        <button id="btnExportData" class="btn-outline-light" type="button">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          Descargar Excel / CSV
+        </button>
+        <div id="exportMenu" class="export-menu hidden">
+          <button id="exportXlsx" type="button">Descargar Excel (.xlsx)</button>
+          <button id="exportCsv" type="button">Descargar CSV (.csv)</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- Banner de aviso si todavía no se corrió GitHub Actions -->
+  <div id="demoBanner" class="demo-banner hidden">
+    <span>Vista previa con datos simulados. Ejecutá el workflow <strong>Actualizar Datos Capítulo IV</strong> en GitHub Actions para cargar la serie oficial de Datos Argentina.</span>
+  </div>
+
+  <!-- Barra de Filtros Globales -->
+  <section class="filter-bar">
+    <div class="filter-group" id="globalFiltersContainer">
+      <div class="ms-wrapper" data-filter="cuenca" data-scope="global"></div>
+      <div class="ms-wrapper" data-filter="provincia" data-scope="global"></div>
+      <div class="ms-wrapper" data-filter="empresa" data-scope="global"></div>
+      <button id="btnClearGlobal" class="btn-clear-filters" type="button" title="Limpiar filtros">Limpiar</button>
+    </div>
+
+    <div class="filter-controls-right">
+      <label class="mode-switch" title="Alternar entre filtros sincronizados para toda la página o filtros propios en cada gráfico">
+        <span id="filterModeLabel">Filtros: Globales</span>
+        <input type="checkbox" id="toggleIndependent" />
+        <span class="slider"></span>
+      </label>
+
+      <div class="date-range-inputs">
+        <label>
+          <span>Desde</span>
+          <input type="month" id="dateFrom" />
+        </label>
+        <span class="date-sep">—</span>
+        <label>
+          <span>Hasta</span>
+          <input type="month" id="dateTo" />
+        </label>
+      </div>
+
+      <div class="range-pills" id="rangePills">
+        <button type="button" data-range="YTD">YTD</button>
+        <button type="button" data-range="1A">1A</button>
+        <button type="button" data-range="3A" class="active">3A</button>
+        <button type="button" data-range="5A">5A</button>
+        <button type="button" data-range="ALL">Todo</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Contenido Principal -->
+  <main class="dashboard-main">
+    <!-- Fila 1: Tabla Resumen + Gráfico 1 -->
+    <div class="grid-row-1">
+      <!-- Tabla Resumen Último Mes -->
+      <article class="card card-summary">
+        <div class="card-header">
+          <div>
+            <h2>Resumen Último Mes</h2>
+            <p class="card-subtitle" id="summarySubtitle">Total Nacional</p>
+          </div>
+        </div>
+        <div class="local-filter-bar hidden" data-local-scope="summary"></div>
+        <div class="table-container">
+          <table class="summary-table" id="summaryTable">
+            <thead>
+              <tr>
+                <th>Concepto</th>
+                <th id="thCur">-</th>
+                <th id="thPrev">-</th>
+                <th id="thYoy">-</th>
+                <th>% m/m</th>
+                <th>% i.a.</th>
+              </tr>
+            </thead>
+            <tbody id="summaryTbody"></tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- Gráfico 1: Producción Mensual Total -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>1. Producción Mensual Total (kboe/d)</h2>
+            <p class="card-subtitle">Barras apiladas: Oil + Gas equivalente</p>
+          </div>
+          <button class="btn-png" data-export-chart="chartTotal" data-title="1_Produccion_Mensual_Total_kboed" type="button">
+            PNG
+          </button>
+        </div>
+        <div class="local-filter-bar hidden" data-local-scope="c1"></div>
+        <div class="chart-box chart-box-tall">
+          <canvas id="chartTotal"></canvas>
+        </div>
+      </article>
+    </div>
+
+    <!-- Fila 2: Gráficos 2 y 3 (Áreas apiladas Gas y Oil) -->
+    <div class="grid-row-2">
+      <!-- Gráfico 2: Gas -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>2. Producción Mensual de Gas (MMm³/d)</h2>
+            <p class="card-subtitle">Áreas apiladas: Convencional, Shale y Tight</p>
+          </div>
+          <div class="card-header-right">
+            <button class="btn-png" data-export-chart="chartGas" data-title="2_Produccion_Mensual_Gas_MMm3d" type="button">
+              PNG
+            </button>
+            <div class="kpi-box" id="kpiGas">
+              <div class="kpi-badges">
+                <span class="kpi-pill" id="kpiGasMom">- m/m</span>
+                <span class="kpi-pill" id="kpiGasYoy">- i.a.</span>
+              </div>
+              <div class="kpi-value" id="kpiGasVal">- MMm³/d</div>
+            </div>
+          </div>
+        </div>
+        <div class="local-filter-bar hidden" data-local-scope="c2"></div>
+        <div class="chart-box">
+          <canvas id="chartGas"></canvas>
+        </div>
+      </article>
+
+      <!-- Gráfico 3: Oil -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>3. Producción Mensual de Oil (kboe/d)</h2>
+            <p class="card-subtitle">Áreas apiladas: Convencional, Shale y Tight</p>
+          </div>
+          <div class="card-header-right">
+            <button class="btn-png" data-export-chart="chartOil" data-title="3_Produccion_Mensual_Oil_kboed" type="button">
+              PNG
+            </button>
+            <div class="kpi-box" id="kpiOil">
+              <div class="kpi-badges">
+                <span class="kpi-pill" id="kpiOilMom">- m/m</span>
+                <span class="kpi-pill" id="kpiOilYoy">- i.a.</span>
+              </div>
+              <div class="kpi-value" id="kpiOilVal">- kboe/d</div>
+            </div>
+          </div>
+        </div>
+        <div class="local-filter-bar hidden" data-local-scope="c3"></div>
+        <div class="chart-box">
+          <canvas id="chartOil"></canvas>
+        </div>
+      </article>
+    </div>
+
+    <!-- Fila 3: Gráficos 4 y 5 (Promedio Anual y Promedio YTD) -->
+    <div class="grid-row-2">
+      <!-- Gráfico 4: Promedio Anual -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>4. Producción Promedio Anual de Hidrocarburos</h2>
+            <p class="card-subtitle">Años calendario completos</p>
+          </div>
+          <button class="btn-png" data-export-chart="chartAnnual" data-title="4_Produccion_Promedio_Anual" type="button">
+            PNG
+          </button>
+        </div>
+        <div class="segmented-bar" data-metric-group="c4">
+          <button type="button" data-metric="total" class="active">Total (kboe/d)</button>
+          <button type="button" data-metric="oil">Oil (kboe/d)</button>
+          <button type="button" data-metric="gas">Gas (MMm³/d)</button>
+        </div>
+        <div class="local-filter-bar hidden" data-local-scope="c4"></div>
+        <div class="chart-box">
+          <canvas id="chartAnnual"></canvas>
+        </div>
+      </article>
+
+      <!-- Gráfico 5: Promedio YTD -->
+      <article class="card">
+        <div class="card-header">
+          <div>
+            <h2>5. Producción Promedio YTD por Año</h2>
+            <p class="card-subtitle" id="ytdSubtitle">Comparativa acumulada enero a último mes</p>
+          </div>
+          <div class="card-header-right">
+            <select id="ytdMonthSelect" class="month-select" aria-label="Seleccionar mes límite YTD"></select>
+            <button class="btn-png" data-export-chart="chartYtd" data-title="5_Produccion_Promedio_YTD" type="button">
+              PNG
+            </button>
+          </div>
+        </div>
+        <div class="segmented-bar" data-metric-group="c5">
+          <button type="button" data-metric="total" class="active">Total (kboe/d)</button>
+          <button type="button" data-metric="oil">Oil (kboe/d)</button>
+          <button type="button" data-metric="gas">Gas (MMm³/d)</button>
+        </div>
+        <div class="local-filter-bar hidden" data-local-scope="c5"></div>
+        <div class="chart-box">
+          <canvas id="chartYtd"></canvas>
+        </div>
+      </article>
+    </div>
+  </main>
+
+  <footer class="app-footer">
+    <span>Fuente: Secretaría de Energía de la Nación (Capítulo IV — datos.energia.gob.ar / datos.gob.ar).</span>
+    <span>Conversiones: Oil = (m³ / 1.000) × 6,28981 / días del mes | Gas (kboe/d) = (Mm³ / 1.000) × 5,885777 / días del mes | Gas (MMm³/d) = (Mm³ / 1.000) / días del mes.</span>
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
