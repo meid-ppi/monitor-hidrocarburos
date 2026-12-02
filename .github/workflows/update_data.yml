@@ -1,0 +1,38 @@
+name: Actualizar Datos Capítulo IV (Datos Argentina)
+
+on:
+  schedule:
+    # Todos los días a las 12:00 hora Argentina (UTC-3 = 15:00 UTC)
+    - cron: '0 15 * * *'
+  workflow_dispatch: # Permite ejecutarlo manualmente desde la pestaña Actions
+
+permissions:
+  contents: write
+
+jobs:
+  update-hydrocarbons-data:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Descargar y procesar Capítulo IV (API Datos Argentina)
+        run: python scripts/update_data.py
+
+      - name: Guardar cambios en el repositorio
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add data/produccion.json
+          git diff --staged --quiet || git commit -m "chore: actualizar datos produccion hidrocarburos $(date -u +'%Y-%m-%d')"
+          git push
